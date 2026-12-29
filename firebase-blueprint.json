@@ -1,0 +1,298 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, theme preference, and tomorrow's top priority. Strictly owner-readable to isolate email PII.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name shown in the sidebar and analyst briefing."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Verified account email address (PII, owner-only)."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["", "cyber", "sunset"],
+          "maxLength": 16,
+          "description": "Active color theme slug."
+        },
+        "tomorrowPriority": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "The #1 non-negotiable priority locked in for tomorrow."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["ownerId", "displayName", "email", "theme", "tomorrowPriority", "createdAt", "updatedAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Daily performance log keyed by local date (YYYY-MM-DD). Photos are kept locally in browser storage to stay within Firestore document limits.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "positiveCount": { "type": "number" },
+        "negativeCount": { "type": "number" },
+        "positiveNotes": { "type": "string", "maxLength": 4000 },
+        "negativeNotes": { "type": "string", "maxLength": 4000 },
+        "rating": { "type": "number" },
+        "tasks": { "type": "number" },
+        "jobHours": { "type": "number" },
+        "studyHours": { "type": "number" },
+        "learnedCount": { "type": "number" },
+        "spending": { "type": "number" },
+        "mistakeCount": { "type": "number" },
+        "taskItems": { "type": "array", "description": "Bounded checklist items (max 80)." },
+        "learning": { "type": "string", "maxLength": 4000 },
+        "mistakes": { "type": "string", "maxLength": 4000 },
+        "reflection": { "type": "string", "maxLength": 4000 },
+        "tomorrow": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "date", "positiveCount", "negativeCount", "positiveNotes",
+        "negativeNotes", "rating", "tasks", "jobHours", "studyHours",
+        "learnedCount", "spending", "mistakeCount", "taskItems", "learning",
+        "mistakes", "reflection", "tomorrow", "createdAt", "updatedAt"
+      ]
+    },
+    "ScheduleItem": {
+      "title": "ScheduleItem",
+      "description": "Time-blocked calendar event added manually or imported from an .ics file.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "time": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "endTime": {
+          "type": "string",
+          "maxLength": 5
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "location": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "cat": { "type": "string", "enum": ["work", "study", "health", "personal"], "maxLength": 16 },
+        "prio": { "type": "string", "enum": ["high", "normal"], "maxLength": 16 },
+        "source": { "type": "string", "enum": ["manual", "ics"], "maxLength": 16 },
+        "icsUid": { "type": "string", "maxLength": 200 },
+        "done": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "date", "time", "endTime", "title", "location",
+        "description", "cat", "prio", "source", "icsUid", "done",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "DaySheetItem": {
+      "title": "DaySheetItem",
+      "description": "Row in the daily checkbox execution sheet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "time": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "task": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "cat": { "type": "string", "enum": ["work", "study", "health", "personal"], "maxLength": 16 },
+        "prio": { "type": "string", "enum": ["high", "normal"], "maxLength": 16 },
+        "note": { "type": "string", "maxLength": 220 },
+        "done": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "time", "task", "cat", "prio", "note", "done", "createdAt", "updatedAt"]
+    },
+    "TomorrowTask": {
+      "title": "TomorrowTask",
+      "description": "Prior task queued for tomorrow's plan.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "text": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "cat": { "type": "string", "enum": ["work", "study", "health", "personal"], "maxLength": 16 },
+        "prio": { "type": "string", "enum": ["high", "normal"], "maxLength": 16 },
+        "done": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "text", "cat", "prio", "done", "createdAt", "updatedAt"]
+    },
+    "RoutineItem": {
+      "title": "RoutineItem",
+      "description": "Reusable daily routine template row.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "time": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "task": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "cat": { "type": "string", "enum": ["work", "study", "health", "personal"], "maxLength": 16 },
+        "prio": { "type": "string", "enum": ["high", "normal"], "maxLength": 16 },
+        "note": { "type": "string", "maxLength": 220 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "time", "task", "cat", "prio", "note", "createdAt", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Per-user workspace branding, regional formatting, custom tracker labels, goals, reminders, and onboarding status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP", "CAD", "AUD", "JPY", "SGD"], "maxLength": 8 },
+        "timeFormat": { "type": "string", "enum": ["12h", "24h"], "maxLength": 4 },
+        "weekStart": { "type": "string", "enum": ["sun", "mon"], "maxLength": 4 },
+        "fontScale": { "type": "string", "enum": ["normal", "comfortable", "large"], "maxLength": 16 },
+        "primaryLabel": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "secondaryLabel": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "catLabels": { "type": "object", "description": "Display labels for work, study, health, personal." },
+        "dailyTaskGoal": { "type": "number" },
+        "dailyFocusGoal": { "type": "number" },
+        "weeklyStudyGoal": { "type": "number" },
+        "reminderTime": { "type": "string", "maxLength": 5 },
+        "rolePreset": { "type": "string", "enum": ["professional", "student", "freelancer", "fitness", "creator"], "maxLength": 20 },
+        "onboarded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "workspaceName", "currency", "timeFormat", "weekStart",
+        "fontScale", "primaryLabel", "secondaryLabel", "catLabels",
+        "dailyTaskGoal", "dailyFocusGoal", "weeklyStudyGoal",
+        "reminderTime", "rolePreset", "onboarded", "createdAt", "updatedAt"
+      ]
+    },
+    "IcsFeed": {
+      "title": "IcsFeed",
+      "description": "Saved external HTTPS .ics subscription feed URL for live schedule sync.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "url": { "type": "string", "minLength": 8, "maxLength": 2000 },
+        "autoSync": { "type": "boolean" },
+        "lastSynced": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "url", "autoSync", "lastSynced", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only profile containing theme, display name, tomorrow priority, and email PII."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Owner-scoped workspace branding, regional preferences, custom labels, goals, and onboarding state."
+    },
+    "/users/{userId}/icsFeeds/{feedId}": {
+      "schema": { "$ref": "#/entities/IcsFeed" },
+      "description": "Owner-scoped live .ics subscription feeds."
+    },
+    "/users/{userId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Owner-scoped daily journal entries keyed by YYYY-MM-DD."
+    },
+    "/users/{userId}/schedule/{itemId}": {
+      "schema": { "$ref": "#/entities/ScheduleItem" },
+      "description": "Owner-scoped time-blocked calendar events (manual or imported from .ics)."
+    },
+    "/users/{userId}/daySheet/{itemId}": {
+      "schema": { "$ref": "#/entities/DaySheetItem" },
+      "description": "Owner-scoped daily checkbox execution sheet rows."
+    },
+    "/users/{userId}/tomorrowTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TomorrowTask" },
+      "description": "Owner-scoped queued tasks for tomorrow."
+    },
+    "/users/{userId}/routines/{routineId}": {
+      "schema": { "$ref": "#/entities/RoutineItem" },
+      "description": "Owner-scoped reusable daily routine templates."
+    }
+  }
+}

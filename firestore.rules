@@ -1,0 +1,423 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === GLOBAL HELPERS ===
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidTimeStr(t) {
+      return t is string && t.size() == 5 && t.matches('^\\d{2}:\\d{2}$');
+    }
+
+    function isValidCat(c) {
+      return c is string && c in ['work', 'study', 'health', 'personal'];
+    }
+
+    function isValidPrio(p) {
+      return p is string && p in ['high', 'normal'];
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // === ENTITY VALIDATION BLUEPRINTS ===
+    function isValidUserProfile(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.ownerId.size() <= 128
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && data.theme is string
+        && data.theme in ['', 'cyber', 'sunset', 'light']
+        && data.tomorrowPriority is string
+        && data.tomorrowPriority.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaskItemList(items) {
+      return items is list
+        && items.size() <= 80
+        && (
+          items.size() == 0
+          || (
+            items[0] is map
+            && items[0].keys().hasAll(['text', 'done'])
+            && items[0].keys().hasOnly(['text', 'done'])
+            && items[0].text is string
+            && items[0].text.size() >= 1
+            && items[0].text.size() <= 200
+            && items[0].done is bool
+          )
+        );
+    }
+
+    function isValidJournalEntry(data, userId, entryId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidDateStr(data.date)
+        && data.date == entryId
+        && data.positiveCount is number && data.positiveCount >= 0 && data.positiveCount <= 500
+        && data.negativeCount is number && data.negativeCount >= 0 && data.negativeCount <= 500
+        && data.positiveNotes is string && data.positiveNotes.size() <= 4000
+        && data.negativeNotes is string && data.negativeNotes.size() <= 4000
+        && data.rating is number && data.rating >= 1 && data.rating <= 10
+        && data.tasks is number && data.tasks >= 0 && data.tasks <= 500
+        && data.jobHours is number && data.jobHours >= 0 && data.jobHours <= 24
+        && data.studyHours is number && data.studyHours >= 0 && data.studyHours <= 24
+        && data.learnedCount is number && data.learnedCount >= 0 && data.learnedCount <= 500
+        && data.spending is number && data.spending >= 0 && data.spending <= 1000000000
+        && data.mistakeCount is number && data.mistakeCount >= 0 && data.mistakeCount <= 500
+        && isValidTaskItemList(data.taskItems)
+        && data.learning is string && data.learning.size() <= 4000
+        && data.mistakes is string && data.mistakes.size() <= 4000
+        && data.reflection is string && data.reflection.size() <= 4000
+        && data.tomorrow is string && data.tomorrow.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScheduleItem(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidDateStr(data.date)
+        && isValidTimeStr(data.time)
+        && data.endTime is string && (data.endTime == '' || isValidTimeStr(data.endTime))
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.location is string && data.location.size() <= 200
+        && data.description is string && data.description.size() <= 1000
+        && isValidCat(data.cat)
+        && isValidPrio(data.prio)
+        && data.source is string && data.source in ['manual', 'ics']
+        && data.icsUid is string && data.icsUid.size() <= 200
+        && data.done is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDaySheetItem(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidDateStr(data.date)
+        && isValidTimeStr(data.time)
+        && data.task is string && data.task.size() >= 1 && data.task.size() <= 200
+        && isValidCat(data.cat)
+        && isValidPrio(data.prio)
+        && data.note is string && data.note.size() <= 220
+        && data.done is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTomorrowTask(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 220
+        && isValidCat(data.cat)
+        && isValidPrio(data.prio)
+        && data.done is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoutineItem(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidTimeStr(data.time)
+        && data.task is string && data.task.size() >= 1 && data.task.size() <= 200
+        && isValidCat(data.cat)
+        && isValidPrio(data.prio)
+        && data.note is string && data.note.size() <= 220
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCatLabels(m) {
+      return m is map
+        && m.keys().hasAll(['work', 'study', 'health', 'personal'])
+        && m.keys().hasOnly(['work', 'study', 'health', 'personal'])
+        && m.work is string && m.work.size() >= 1 && m.work.size() <= 24
+        && m.study is string && m.study.size() >= 1 && m.study.size() <= 24
+        && m.health is string && m.health.size() >= 1 && m.health.size() <= 24
+        && m.personal is string && m.personal.size() >= 1 && m.personal.size() <= 24;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.workspaceName is string && data.workspaceName.size() >= 1 && data.workspaceName.size() <= 60
+        && data.currency is string && data.currency in ['INR', 'USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY', 'SGD']
+        && data.timeFormat is string && data.timeFormat in ['12h', '24h']
+        && data.weekStart is string && data.weekStart in ['sun', 'mon']
+        && data.fontScale is string && data.fontScale in ['normal', 'comfortable', 'large']
+        && data.primaryLabel is string && data.primaryLabel.size() >= 1 && data.primaryLabel.size() <= 32
+        && data.secondaryLabel is string && data.secondaryLabel.size() >= 1 && data.secondaryLabel.size() <= 32
+        && isValidCatLabels(data.catLabels)
+        && data.dailyTaskGoal is number && data.dailyTaskGoal >= 1 && data.dailyTaskGoal <= 100
+        && data.dailyFocusGoal is number && data.dailyFocusGoal >= 0 && data.dailyFocusGoal <= 24
+        && data.weeklyStudyGoal is number && data.weeklyStudyGoal >= 0 && data.weeklyStudyGoal <= 100
+        && data.reminderTime is string && (data.reminderTime == '' || isValidTimeStr(data.reminderTime))
+        && data.rolePreset is string && data.rolePreset in ['professional', 'student', 'freelancer', 'fitness', 'creator']
+        && data.onboarded is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIcsFeed(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.url is string && data.url.size() >= 8 && data.url.size() <= 2000
+        && data.url.matches('^(https|webcal)://.*')
+        && data.autoSync is bool
+        && data.lastSynced is string && data.lastSynced.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // === USER PROFILE (PII ISOLATED) ===
+    match /users/{userId} {
+      allow list: if false;
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && incoming().keys().hasAll(['ownerId', 'displayName', 'email', 'theme', 'tomorrowPriority', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'displayName', 'email', 'theme', 'tomorrowPriority', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['tomorrowPriority', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])
+        );
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // === DAILY JOURNAL ENTRIES ===
+      match /entries/{entryId} {
+        allow get: if isValidId(entryId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(entryId)
+          && incoming().keys().hasAll(['ownerId', 'date', 'positiveCount', 'negativeCount', 'positiveNotes', 'negativeNotes', 'rating', 'tasks', 'jobHours', 'studyHours', 'learnedCount', 'spending', 'mistakeCount', 'taskItems', 'learning', 'mistakes', 'reflection', 'tomorrow', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'date', 'positiveCount', 'negativeCount', 'positiveNotes', 'negativeNotes', 'rating', 'tasks', 'jobHours', 'studyHours', 'learnedCount', 'spending', 'mistakeCount', 'taskItems', 'learning', 'mistakes', 'reflection', 'tomorrow', 'createdAt', 'updatedAt'])
+          && isValidJournalEntry(incoming(), userId, entryId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(entryId)
+          && isValidJournalEntry(incoming(), userId, entryId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().date == existing().date
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['positiveCount', 'negativeCount', 'positiveNotes', 'negativeNotes', 'rating', 'tasks', 'jobHours', 'studyHours', 'learnedCount', 'spending', 'mistakeCount', 'taskItems', 'learning', 'mistakes', 'reflection', 'tomorrow', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['taskItems', 'tasks', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['tomorrow', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(entryId);
+      }
+
+      // === TIME-BLOCKED CALENDAR SCHEDULE (MANUAL + ICS IMPORT) ===
+      match /schedule/{itemId} {
+        allow get: if isValidId(itemId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(itemId)
+          && incoming().keys().hasAll(['ownerId', 'date', 'time', 'endTime', 'title', 'location', 'description', 'cat', 'prio', 'source', 'icsUid', 'done', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'date', 'time', 'endTime', 'title', 'location', 'description', 'cat', 'prio', 'source', 'icsUid', 'done', 'createdAt', 'updatedAt'])
+          && isValidScheduleItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(itemId)
+          && isValidScheduleItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['done', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['date', 'time', 'endTime', 'title', 'location', 'description', 'cat', 'prio', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(itemId);
+      }
+
+      // === DAILY CHECKBOX EXECUTION SHEET ===
+      match /daySheet/{itemId} {
+        allow get: if isValidId(itemId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(itemId)
+          && incoming().keys().hasAll(['ownerId', 'date', 'time', 'task', 'cat', 'prio', 'note', 'done', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'date', 'time', 'task', 'cat', 'prio', 'note', 'done', 'createdAt', 'updatedAt'])
+          && isValidDaySheetItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(itemId)
+          && isValidDaySheetItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['done', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['note', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['date', 'time', 'task', 'cat', 'prio', 'note', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(itemId);
+      }
+
+      // === TOMORROW QUEUE ===
+      match /tomorrowTasks/{taskId} {
+        allow get: if isValidId(taskId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(taskId)
+          && incoming().keys().hasAll(['ownerId', 'text', 'cat', 'prio', 'done', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'text', 'cat', 'prio', 'done', 'createdAt', 'updatedAt'])
+          && isValidTomorrowTask(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(taskId)
+          && isValidTomorrowTask(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['done', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['text', 'cat', 'prio', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(taskId);
+      }
+
+      // === DAILY ROUTINE TEMPLATES ===
+      match /routines/{routineId} {
+        allow get: if isValidId(routineId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(routineId)
+          && incoming().keys().hasAll(['ownerId', 'time', 'task', 'cat', 'prio', 'note', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'time', 'task', 'cat', 'prio', 'note', 'createdAt', 'updatedAt'])
+          && isValidRoutineItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(routineId)
+          && isValidRoutineItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['time', 'task', 'cat', 'prio', 'note', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(routineId);
+      }
+
+      // === WORKSPACE PREFERENCES ===
+      match /settings/{settingId} {
+        allow get: if isValidId(settingId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(settingId)
+          && incoming().keys().hasAll(['ownerId', 'workspaceName', 'currency', 'timeFormat', 'weekStart', 'fontScale', 'primaryLabel', 'secondaryLabel', 'catLabels', 'dailyTaskGoal', 'dailyFocusGoal', 'weeklyStudyGoal', 'reminderTime', 'rolePreset', 'onboarded', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'workspaceName', 'currency', 'timeFormat', 'weekStart', 'fontScale', 'primaryLabel', 'secondaryLabel', 'catLabels', 'dailyTaskGoal', 'dailyFocusGoal', 'weeklyStudyGoal', 'reminderTime', 'rolePreset', 'onboarded', 'createdAt', 'updatedAt'])
+          && isValidUserPreferences(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(settingId)
+          && isValidUserPreferences(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['workspaceName', 'currency', 'timeFormat', 'weekStart', 'fontScale', 'primaryLabel', 'secondaryLabel', 'catLabels', 'dailyTaskGoal', 'dailyFocusGoal', 'weeklyStudyGoal', 'reminderTime', 'rolePreset', 'onboarded', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(settingId);
+      }
+
+      // === LIVE .ICS SUBSCRIPTION FEEDS ===
+      match /icsFeeds/{feedId} {
+        allow get: if isValidId(feedId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(feedId)
+          && incoming().keys().hasAll(['ownerId', 'name', 'url', 'autoSync', 'lastSynced', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'name', 'url', 'autoSync', 'lastSynced', 'createdAt', 'updatedAt'])
+          && isValidIcsFeed(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(feedId)
+          && isValidIcsFeed(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastSynced', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'url', 'autoSync', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(feedId);
+      }
+    }
+  }
+}

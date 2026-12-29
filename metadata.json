@@ -1,0 +1,6 @@
+{
+  "name": "VickyDaymarkSystem",
+  "description": "Cloud-synced personal performance journal, time-blocked calendar with .ics import, daily execution sheet, tomorrow planner, and analytics dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
